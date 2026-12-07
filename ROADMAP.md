@@ -1,6 +1,6 @@
 # Spool Stock roadmap
 
-A filament inventory built around QR stickers. One website, wrapped as an Android app and a Windows exe, with a separate Claude artifact for photo work.
+A filament inventory built around QR stickers. One website, wrapped as an Android app, plus a Windows exe that carries its own copy of it, with a separate Claude artifact for photo work.
 
 ## Files
 
@@ -9,11 +9,11 @@ A filament inventory built around QR stickers. One website, wrapped as an Androi
 - `tools/catalogue-extra.json`: additions and corrections checked against manufacturers' own sites, applied every time the catalogue is built.
 - `reader/spool-reader.html`: copy of the Spool Reader artifact.
 - `wrappers/android/`: Capacitor shell around the site.
-- `wrappers/windows/`: Electron shell around the site.
-- `.github/workflows/`: `site.yml` adds the Firebase key from the `FIREBASE_API_KEY` secret, refreshes the catalogue and publishes the site. `apps.yml` builds the APK and exe.
+- `wrappers/windows/`: the Windows exe (Electron). `build.mjs` (`npm run exe`) makes its own copy of the site in `app/` (git-ignored) and packs `dist\Spool Stock.exe`. `serve.js` serves that copy to its window, `preload.js` and `orca.js` are the Orca bridge.
+- `.github/workflows/`: `site.yml` adds the Firebase key from the `FIREBASE_API_KEY` secret, refreshes the catalogue and publishes the site. `apps.yml` builds the APK.
 - `firestore.rules`: keeps each account to its own data.
 - `tools/format.mjs` and `tools/test-all.mjs`: `npm run format` and `npm test`. `package.json` only holds these developer tools; the app has no build step.
-- `test/`: `run.js` for the app, `reader.js` for Spool Reader, `orca.js` for the Windows Orca bridge, `plugin.py` and `probe.py` for the Orca plugins (`plugin.py` also runs `plugin-tab.js`, which checks the tab's Stock and Presets views in Chromium). They use stand-ins for Firebase, Claude, Orca and the printers.
+- `test/`: `run.js` for the app, `reader.js` for Spool Reader, `orca.js` for the Windows Orca bridge, `exe.js` for the exe's file server, `plugin.py` and `probe.py` for the Orca plugins (`plugin.py` also runs `plugin-tab.js`, which checks the tab's Stock and Presets views in Chromium). They use stand-ins for Firebase, Claude, Orca and the printers.
 - `orca-plugin/spoolstock/`: the OrcaSlicer 2.5 plugin that takes each print off the spools it used.
 - `orca-plugin/probe/`: the read-only test plugin used to find out what Orca and the printers report. Its README has what it found.
 - `SETUP.md`: first time setup.
@@ -21,6 +21,7 @@ A filament inventory built around QR stickers. One website, wrapped as an Androi
 
 ## How it fits together
 
+- The Windows exe never opens the website. `npm run exe` copies `site/` without `sw.js` or the plugin, puts in the Firebase key from `private/firebase-api-key.txt` (or `FIREBASE_API_KEY`), rebuilds the catalogue from the same three sources as `site.yml` (cloned into `dist/catalogue-sources`, falling back to the committed copy, or skipped with `--quick`), downloads the Google fonts into `fonts/`, and notes the build time and commit in `config.js` (`SPOOL_CONFIG.build`). The exe serves that copy on `http://127.0.0.1:7342` (the next free port if that one's taken; sign-in and saved data are kept per address), and only Firebase is reached over the internet. Links to anywhere else open in the browser. The page sees `window.spoolStockDesktop` (`IS_DESKTOP`): it skips the offline worker, hides the releases card and shows the build at the foot of Setup. Rebuild it after every change to `site/`, so it keeps up with the website.
 - Data lives in Firestore under `users/<uid>/`: `spools`, `locations`, `brands`, `profiles`, `printers`, `jobs`, `config/main`.
 - Writes land in the phone's local copy first and sync when there's signal, so the app never waits on them.
 - Sticker QR codes hold the site address plus a code: `#s0012` for a spool, `#loc-top-shelf` for a storage.
@@ -49,7 +50,7 @@ A filament inventory built around QR stickers. One website, wrapped as an Androi
 - Spool rings are sized like a real 1 kg roll: the filament left is the area between the core and the outside, so a ring shrinks slowly at first and quickly near the core. Anything over 1 kg draws as full.
 - Stickers are black except for the colour box: solid, triangles for split colours, or a left to right blend for gradients.
 - Wide labels use `wideSpoolOps` and `wideLocOps`. Density comes from the catalogue line, the empty spool weight from the spool, then its brand, then the catalogue. The PDF's built-in font has no ³, so it's drawn as a small raised 3. `test/sheet_check.js` checks a printed sheet: each QR code scans inside its own label, nothing lands in the gaps, and where the codes sit and how big they are. It reads the codes with the app's own jsQR in overlapping windows, since jsQR finds one code at a time and gets confused by codes that touch.
-- The Firebase key isn't in the repo or its history. Browsers still need it, so it can be read in `config.js` on the live site. The key is restricted to Firebase services, sign-ups are off, and `firestore.rules` protects the data.
+- The Firebase key isn't in the repo or its history. For exe builds it's kept in `private/firebase-api-key.txt`, and the exe's `app/` copy, which has it in, is git-ignored. Browsers still need it, so it can be read in `config.js` on the live site. The key is restricted to Firebase services, sign-ups are off, and `firestore.rules` protects the data.
 
 ## Done
 
@@ -95,12 +96,14 @@ A filament inventory built around QR stickers. One website, wrapped as an Androi
 - [x] The jw_ maker's mark at the foot of Setup (dark tile, tag-yellow cursor)
 - [x] The tests run on Windows too: paths with spaces, `python` instead of `python3`, ruff through Python, CRLF line endings, and a clear message when ffmpeg, OpenSSL or Poppler is missing (setup in SETUP.md)
 - [x] First real Windows run (20 Nov 2026), all six suites passing: the sticker sheet check moved from OpenCV (blocked by Smart App Control) to jsQR, the Python suites find OpenSSL in its install folder, and two timing waits allow for Windows taking 2 s to refuse a local connection and longer to start ffmpeg
+- [x] Standalone Windows exe (7 Dec 2026): it carries its own copy of the site, fonts and catalogue, built on the PC with `npm run exe`, and no longer published on GitHub
 - [x] Kept low-key on GitHub (20 Nov 2026): no top-level README or its screenshots, CLAUDE.md kept locally only, and no personal names or setup in the docs or tests (test printers are Alpha and Bravo). The history was rewritten to match.
 
 ## Check on first use
 
 - [ ] Publish run with the `FIREBASE_API_KEY` secret, then sign in on the live site
-- [ ] First run of Build apps
+- [ ] First run of Build apps (Android only now)
+- [ ] Standalone exe on the PC: sign in, scan with the webcam, save a sticker PDF, Copy list, Send to Orca, and the build date at the foot of Setup
 - [ ] Old `build-1` release and tag deleted
 - [ ] Older account's slots folded into one storage on the real data
 - [ ] Weekly catalogue refresh running in GitHub Actions

@@ -29,7 +29,7 @@ Fill in `site/config.js`:
 | `readerUrl` | Your copy of Spool Reader, or leave it out. |
 | `firebase` | The object you copied, leaving `apiKey` as `__FIREBASE_API_KEY__`. |
 
-The Android and Windows apps open your site, so put the same address in `wrappers/android/capacitor.config.json` and `wrappers/windows/main.js`.
+The Android app opens your site, so put the same address in `wrappers/android/capacitor.config.json`.
 
 Then in the GitHub repo open **Settings > Secrets and variables > Actions**, press **New repository secret**, call it `FIREBASE_API_KEY` and paste in the `apiKey` value. It's added to `config.js` each time the site publishes.
 
@@ -55,12 +55,22 @@ Each storage gets one sticker, which goes in the queue on the Stickers page. To 
 
 ## 6. Apps
 
-1. In the GitHub repo open **Actions > Build apps > Run workflow**.
-2. When it finishes, open **Releases**. `SpoolStock.apk` and `SpoolStock.exe` are there.
-3. **Android:** download the APK on your phone and allow installing from your browser when asked. Allow the camera the first time you scan.
-4. **Windows:** run the exe. It isn't code signed, so if SmartScreen appears, choose **More info > Run anyway**.
+**Android**
 
-Both apps open the website inside them, so site updates reach them without reinstalling.
+1. In the GitHub repo open **Actions > Build apps > Run workflow**.
+2. When it finishes, open **Releases** and download `SpoolStock.apk` on your phone. Allow installing from your browser when asked, and the camera the first time you scan.
+
+The Android app opens the website inside it, so site updates reach it without reinstalling.
+
+**Windows**
+
+The exe carries its own copy of the app, so it works without the website. Build it on your PC:
+
+1. Put the Firebase web API key in `privateirebase-api-key.txt` (Firebase console > Project settings > General).
+2. Run `npm run exe`. The first run downloads Electron and the catalogue sources, so it takes a few minutes.
+3. Run `dist\Spool Stock.exe`. It isn't code signed, so if SmartScreen appears, choose **More info > Run anyway**.
+
+Run `npm run exe` again after changing the app to update it (close the exe first). `npm run exe -- --quick` skips refreshing the catalogue.
 
 ## Orca plugin (Bambu printers)
 

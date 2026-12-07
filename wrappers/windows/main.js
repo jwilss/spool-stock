@@ -1,28 +1,61 @@
-const {app, BrowserWindow, shell, session, ipcMain} = require("electron");
+// Spool Stock for Windows: the whole app in one exe, working without the website.
+//
+// How it fits together:
+//   - app/      the app's own copy of the site, fonts and catalogue, made by build.mjs (npm run exe).
+//   - serve.js  serves app/ to the window on 127.0.0.1, so it runs like the site in a browser.
+//   - preload.js gives the page one narrow extra: writing filament presets into OrcaSlicer (orca.js).
+// Only Firebase (sign-in and your data) and Google Fonts' fallback are reached over the internet.
+const {app, BrowserWindow, shell, session, ipcMain, dialog} = require("electron");
+const fs = require("fs");
 const path = require("path");
 const {writePresets, restoreList} = require("./orca");
-const SITE = "https://jwilss.github.io/spool-stock/";
+const {start} = require("./serve");
+
+// Sign-in and saved data are kept per address, so the port stays put. 7341 is Mesh Hound's.
+const PORT = 7342;
+const ROOT = path.join(__dirname, "app");
+let origin = "";
+let win = null;
+
+/** Opens anything outside the app in the normal browser, and only web links. */
+const openOutside = url => {
+  if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+};
+
 function open() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1200,
     height: 820,
     autoHideMenuBar: true,
     backgroundColor: "#101518",
     title: "Spool Stock",
-    webPreferences: {preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true},
+    icon: path.join(__dirname, "build", "icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      sandbox: true,
+      additionalArguments: [`--spool-stock-version=${app.getVersion()}`],
+    },
   });
   win.webContents.setWindowOpenHandler(({url}) => {
-    shell.openExternal(url);
+    openOutside(url);
     return {action: "deny"};
   });
-  win.loadURL(SITE);
+  // Links that would take the window away from the app open in the browser instead.
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith(origin + "/")) return;
+    event.preventDefault();
+    openOutside(url);
+  });
+  win.loadURL(origin + "/");
 }
-const fromSite = event => {
+
+const fromApp = event => {
   const from = event.senderFrame && event.senderFrame.url;
-  return !!from && from.startsWith(SITE);
+  return !!origin && !!from && from.startsWith(origin + "/");
 };
 ipcMain.handle("orca-write", (event, files, opts) => {
-  if (!fromSite(event)) return {error: "Not allowed from this page."};
+  if (!fromApp(event)) return {error: "Not allowed from this page."};
   try {
     return writePresets(app.getPath("appData"), files, opts);
   } catch (e) {
@@ -30,15 +63,39 @@ ipcMain.handle("orca-write", (event, files, opts) => {
   }
 });
 ipcMain.handle("orca-restore", event => {
-  if (!fromSite(event)) return {error: "Not allowed from this page."};
+  if (!fromApp(event)) return {error: "Not allowed from this page."};
   try {
     return restoreList(app.getPath("appData"));
   } catch (e) {
     return {error: "Couldn't restore Orca's list: " + e.message};
   }
 });
-app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(permission === "media"));
-  open();
-});
-app.on("window-all-closed", () => app.quit());
+
+// One window only: opening the exe again brings the open one to the front.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(async () => {
+    if (!fs.existsSync(path.join(ROOT, "index.html"))) {
+      dialog.showErrorBox("Spool Stock", "This build has no copy of the app in it. Build it with npm run exe.");
+      app.quit();
+      return;
+    }
+    // The camera for scanning, and the clipboard for Copy list. Nothing else.
+    const allowed = new Set(["media", "clipboard-sanitized-write"]);
+    session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed.has(permission)));
+    try {
+      ({origin} = await start(ROOT, PORT));
+    } catch (e) {
+      dialog.showErrorBox("Spool Stock", "Couldn't start: " + e.message);
+      app.quit();
+      return;
+    }
+    open();
+  });
+  app.on("window-all-closed", () => app.quit());
+}

@@ -16,6 +16,7 @@ const SUITES = {
   app: ["node", "test/run.js"],
   reader: ["node", "test/reader.js"],
   orca: ["node", "test/orca.js"],
+  exe: ["node", "test/exe.js"],
   plugin: [PY, "test/plugin.py"],
   probe: [PY, "test/probe.py"],
   format: ["node", "tools/format.mjs", "--check"],

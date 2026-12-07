@@ -1442,6 +1442,8 @@ input[type="color"] {
      listener near the end handles both.
    - Writes go straight to Firestore, as col("spools").doc(id).update(...). They land in the local copy at
      once, so the app keeps working with no signal and syncs later.
+   - It runs in three places: the website, the Android app (which opens the website, IS_APP), and the
+     Windows exe, which carries its own copy of this file and adds window.spoolStockDesktop (IS_DESKTOP).
 
    Order of this file
      Reference data, helpers, state, storages and spools, the catalogue and print settings, stickers,
@@ -1457,6 +1459,7 @@ input[type="color"] {
 const CFG = window.SPOOL_CONFIG || {};
 const PAGE_URL = CFG.siteUrl || location.origin + location.pathname;
 const IS_APP = /SpoolStockApp/.test(navigator.userAgent);
+const IS_DESKTOP = !!window.spoolStockDesktop;
 
 /* Light or dark, chosen in Setup and kept on this device. With no choice made, the page follows the device. */
 function applyTheme() {
@@ -4568,10 +4571,10 @@ function vSetup() {
     <p class="hint">On a keyboard, press / to search your stock from anywhere, and Esc to close a question.</p>
   </div>`,
   )}
-  ${CFG.repo && !IS_APP ? fold("apps", `<div class="card"><h2>Apps</h2><p>The Android app and Windows exe are on the releases page.</p><div class="btns"><a class="btn" href="https://github.com/${esc(CFG.repo)}/releases/latest" target="_blank" rel="noopener">Open releases</a></div></div>`) : ""}
+  ${CFG.repo && !IS_APP && !IS_DESKTOP ? fold("apps", `<div class="card"><h2>Apps</h2><p>The Android app is on the releases page.</p><div class="btns"><a class="btn" href="https://github.com/${esc(CFG.repo)}/releases/latest" target="_blank" rel="noopener">Open releases</a></div></div>`) : ""}
   ${fold("account", `<div class="card"><h2>Account</h2><p>${esc(firebase.auth().currentUser?.email || "")}</p><div class="btns"><button class="btn" data-act="signOut">Sign out</button></div></div>`)}
   ${fold("backup", `<div class="card"><h2>Backup</h2>${backup}</div>`, !!restoreJob)}
-  <p class="maker">${JW_MARK}made by jwilss</p>`;
+  <p class="maker">${JW_MARK}${desktopBuild()}made by jwilss</p>`;
 }
 
 /* ==========================================================================================================
@@ -5209,6 +5212,17 @@ function makeZip(files) {
 }
 /* The bridge the Windows app adds, for writing presets into Orca's folder. Missing everywhere else. */
 const DESK = () => window.spoolStockDesktop?.orca;
+/* Which build of the Windows exe this is, for the foot of Setup ("Windows app 2.0.0, built 7 Dec 2026 · "). Empty elsewhere. */
+function desktopBuild() {
+  if (!IS_DESKTOP) return "";
+  const b = CFG.build || {},
+    when = b.at ? new Date(b.at).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "";
+  const ver = window.spoolStockDesktop.version;
+  return (
+    esc(`Windows app${ver ? " " + ver : ""}${when ? ", built " + when : ""}${b.commit ? " (" + b.commit + ")" : ""}`) +
+    " · "
+  );
+}
 function orcaPlan() {
   const all = ownedFilaments().map(orcaPreset),
     own = all.filter(x => x.own),
@@ -6023,7 +6037,7 @@ const actions = {
         .filter(Boolean)
         .join(" and ");
       toast(
-        `${bits || "Done"}. Open Orca to see them.${wantList && !only ? " To set Orca's list as well, update the Windows app from the releases page." : ""}`,
+        `${bits || "Done"}. Open Orca to see them.${wantList && !only ? " To set Orca's list as well, update the Windows app." : ""}`,
       );
     } catch {
       toast("Couldn't reach Orca from here.");
@@ -6557,7 +6571,8 @@ document.addEventListener("pointerdown", e => {
    ========================================================================================================== */
 (async () => {
   render();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // The Windows exe carries its own copy, so it needs no offline worker (and has no sw.js).
+  if ("serviceWorker" in navigator && !IS_DESKTOP) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (!CFG.firebase || !window.firebase) {
     started = true;
     render();

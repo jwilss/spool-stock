@@ -1,3 +1,4 @@
+# Builds the Android app. The Windows exe is built on the PC with npm run exe, and isn't published.
 name: Build apps
 on:
   workflow_dispatch:
@@ -33,24 +34,8 @@ jobs:
         with:
           name: android
           path: wrappers/android/SpoolStock.apk
-  windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: wrappers/windows
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - run: npm install
-      - run: npx electron-builder --win --publish never
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: wrappers/windows/dist/SpoolStock.exe
   release:
-    needs: [android, windows]
+    needs: [android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -60,7 +45,5 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
           name: Spool Stock ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build {0}', github.run_number) }}
-          files: |
-            SpoolStock.apk
-            SpoolStock.exe
+          files: SpoolStock.apk
           make_latest: true
