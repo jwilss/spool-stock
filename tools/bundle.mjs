@@ -24,8 +24,8 @@ export const fail = text => {
 };
 /** Runs a command, showing its output. Returns true if it worked. */
 export const run = (cmd, args, cwd = root, env = process.env) => {
-  const quoted = args.map(a => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a));
-  return spawnSync(cmd, quoted, {cwd, stdio: "inherit", shell: true, env}).status === 0;
+  const quote = a => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+  return spawnSync(quote(cmd), args.map(quote), {cwd, stdio: "inherit", shell: true, env}).status === 0;
 };
 
 const REPOS = [

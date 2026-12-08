@@ -137,7 +137,7 @@ if (!run("npx", ["capacitor-assets", "generate", "--android"], here, env)) fail(
 
 step("Building the APK");
 if (!run("npx", ["cap", "sync", "android"], here, env)) fail("Capacitor couldn't copy the app in");
-const gradle = process.platform === "win32" ? "gradlew.bat" : "./gradlew";
+const gradle = path.join(project, process.platform === "win32" ? "gradlew.bat" : "gradlew");
 if (!run(gradle, ["assembleDebug"], project, env)) fail("Gradle couldn't build the APK");
 const target = path.join(dist, "Spool Stock.apk");
 copyFileSync(path.join(project, "app/build/outputs/apk/debug/app-debug.apk"), target);
