@@ -1,6 +1,14 @@
 # Spool Stock setup
 
-Do these in order to run your own copy. Nothing here costs money. There's no website: the Windows exe and the Android app each carry their own copy of the app, built on your PC.
+Do these in order to run your own copy. Nothing here costs money. The phone uses the website. The Windows exe carries its own copy of the app, built on your PC, and so can an optional Android app.
+
+## 0. GitHub (the website)
+
+1. Create a repository, or fork this one. Make it **Public**, as free GitHub Pages needs that.
+2. Open **Settings > Pages** and set **Source** to **GitHub Actions**.
+3. Open **Settings > Secrets and variables > Actions**, press **New repository secret**, call it `FIREBASE_API_KEY` and paste in the Firebase `apiKey` (from step 1). It's added to `config.js` each time the site publishes.
+
+Pushing to `main` publishes the site. Publishing the code is safe: your data, password and logos are not in it.
 
 ## 1. Firebase
 
@@ -17,10 +25,11 @@ Fill in `site/config.js`:
 
 | Setting | What goes in it |
 |---|---|
+| `siteUrl` | Your website's address. Sticker QR codes hold it, so set it before printing. |
 | `readerUrl` | Your copy of Spool Reader, or leave it out. |
 | `firebase` | The object you copied, leaving `apiKey` as `__FIREBASE_API_KEY__`. |
 
-Put the `apiKey` value in `private\firebase-api-key.txt`. The builds add it to their copy of the app, and `private\` is git-ignored, so it's never committed.
+Put the `apiKey` value in `private\firebase-api-key.txt` too. The app builds add it to their copy, and `private\` is git-ignored, so it's never committed.
 
 ## 3. Build the apps
 
@@ -31,7 +40,7 @@ You need Node.js and Git. Then, from the project folder, `npm install` once.
 1. Run `npm run exe`. The first run downloads Electron and the catalogue sources, so it takes a few minutes.
 2. Run `dist\Spool Stock.exe`. It isn't code signed, so if SmartScreen appears, choose **More info > Run anyway**.
 
-**Android**
+**Android** (optional, for an Android phone)
 
 1. Install Java and the Android SDK once (see [Android build tools](#android-build-tools) below).
 2. Run `npm run apk`.
@@ -41,10 +50,12 @@ After changing the app, run both again to update them (close the exe first). Add
 
 ## 4. First sign in
 
-1. Open either app, enter your email and a password, then press **Create account**.
+1. Open the website or the exe, enter your email and a password, then press **Create account**.
 2. Back in Firebase, go to **Authentication > Settings > User actions** and untick **Enable create (sign-up)**, so nobody else can make an account.
 
-Keep the password in a password manager. You'll use it once in each app.
+Keep the password in a password manager. You'll use it once on each device.
+
+On an iPhone, open the website in Safari and use **Share > Add to Home Screen**, so it opens like an app and works with no signal.
 
 ## 5. Set up your storage
 
@@ -84,9 +95,9 @@ Every logo is turned solid black on transparent. No API keys are needed.
 
 ## Printing stickers
 
-Print from the Windows app, at 100% or Actual size. Do a test on plain paper first using the outlines option.
+Print from the Windows app or a browser, at 100% or Actual size. Do a test on plain paper first using the outlines option.
 
-Stickers hold `spoolstock://s0012` links. Scan them in either app, or with the phone's own camera, which hands them to the Android app. On the PC, the exe opens them. Older stickers, from when there was a website, still scan in either app.
+Stickers hold the website's address plus the code, such as `#s0012`, so the phone's own camera opens them. The apps' scanners read the code whatever the address.
 
 Spools are slippery plastic and go in warm dryers, so paper labels peel. Polyester labels with a strong permanent glue hold, such as Avery L7063-20 (99.1 x 38.1 mm, 14 per sheet, laser printers only). Wipe the spool with isopropyl alcohol first, press the label down firmly on a flat part of the side, and leave it a day before it goes in a dryer.
 

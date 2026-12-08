@@ -1,10 +1,10 @@
 # Spool Stock roadmap
 
-A filament inventory built around QR stickers: a Windows exe and an Android app, each carrying its own copy of the same app, with no website behind them, plus a separate Claude artifact for photo work.
+A filament inventory built around QR stickers: a website (the phone uses it), a Windows exe that carries its own copy of the app, and an optional Android app that does too, plus a separate Claude artifact for photo work.
 
 ## Files
 
-- `site/`: the app. `index.html` holds nearly everything. `config.js` holds the Firebase details, with the API key added from `private/firebase-api-key.txt` when the apps are built. It isn't published anywhere.
+- `site/`: the app. `index.html` holds nearly everything. `config.js` holds the website's address (`siteUrl`, which sticker QR codes hold) and the Firebase details. The API key is added from the `FIREBASE_API_KEY` repository secret when the site publishes, and from `private/firebase-api-key.txt` when the apps are built.
 - `site/catalogue.json`: the filament catalogue, built by `tools/build-catalogue.mjs` from SpoolmanDB.
 - `tools/catalogue-extra.json`: additions and corrections checked against manufacturers' own sites, applied every time the catalogue is built.
 - `reader/spool-reader.html`: copy of the Spool Reader artifact.
@@ -17,16 +17,17 @@ A filament inventory built around QR stickers: a Windows exe and an Android app,
 - `orca-plugin/spoolstock/`: the OrcaSlicer 2.5 plugin that takes each print off the spools it used.
 - `orca-plugin/probe/`: the read-only test plugin used to find out what Orca and the printers report. Its README has what it found.
 - `SETUP.md`: first time setup.
+- `.github/workflows/`: `site.yml` adds the Firebase key from the `FIREBASE_API_KEY` secret, refreshes the catalogue and publishes the site. `apps.yml` builds an Android APK that opens the website (the older kind; `npm run apk` makes one with its own copy).
 - `CLAUDE.md`: house rules, tests, building and agreed next steps, read automatically by Claude Code. Kept locally and git-ignored.
 
 ## How it fits together
 
-- There's no website (Dec 2026). The Windows exe and the Android app each carry a copy of `site/` made by `tools/bundle.mjs`: the Firebase key from `private/firebase-api-key.txt` (or `FIREBASE_API_KEY`), the catalogue rebuilt from the same three sources (cloned into `dist/catalogue-sources`, falling back to the committed copy, or skipped with `--quick`), the Google fonts in `fonts/`, and the build time and commit in `config.js` (`SPOOL_CONFIG.build`). Only Firebase is reached over the internet. Rebuild both after every change to `site/`.
+- The website is `site/` as it is, published by `site.yml`, with `sw.js` keeping it working offline. The Windows exe and the Android app each carry a copy of `site/` made by `tools/bundle.mjs`, without `sw.js`: the Firebase key from `private/firebase-api-key.txt` (or `FIREBASE_API_KEY`), the catalogue rebuilt from the same three sources (cloned into `dist/catalogue-sources`, falling back to the committed copy, or skipped with `--quick`), the Google fonts in `fonts/`, and the build time and commit in `config.js` (`SPOOL_CONFIG.build`). The apps only reach Firebase over the internet. Rebuild the exe after every change to `site/`.
 - The exe serves its copy on `http://127.0.0.1:7342` (the next free port if that one's taken; sign-in and saved data are kept per address), along with `spool_stock.py` for the plugin's updates. Links to anywhere else open in the browser. The page sees `window.spoolStockDesktop` (`IS_DESKTOP`) and shows the build at the foot of Setup. The exe registers itself for `spoolstock://` links (the portable exe's own path, from `PORTABLE_EXECUTABLE_FILE`), and `spoolstock://s0012` opens `#s0012`, starting the exe if it's closed.
 - The Android app serves its copy inside itself (`https://localhost`), with `SpoolStockApp` in its user agent (`IS_APP`). It opens `spoolstock://` links through Capacitor's App plugin (`watchAppLinks`, `linkHash`), so a sticker read with the phone's own camera opens in it. Its home screen shortcuts are `spoolstock://scan`, `add`, `log` and `usage`. It's signed with the debug key in `private/android/debug.keystore`, so keep that: a new key means uninstalling the old app first.
 - Data lives in Firestore under `users/<uid>/`: `spools`, `locations`, `brands`, `profiles`, `printers`, `jobs`, `config/main`.
 - Writes land in the phone's local copy first and sync when there's signal, so the app never waits on them.
-- Sticker QR codes hold `spoolstock://s0012` for a spool and `spoolstock://loc-top-shelf` for a storage. Stickers printed before Dec 2026 hold the old website's address ending in `#s0012`. `parseCode` reads both, so old stickers still scan in the apps; only the phone's own camera can't open them any more.
+- Sticker QR codes hold the website's address plus `#s0012` for a spool or `#loc-top-shelf` for a storage, so the phone's own camera opens them. `parseCode` reads the code at the end whatever the address, and also reads `spoolstock://s0012`, the link the exe and the Android app open.
 - The Scan page runs a live camera: scan a spool, then a storage. A phone's normal camera also works through the link.
 - A storage is one record with one sticker. `kind` picks the defaults from `STORE_TYPES`. `spaces` and `capacity` say whether spools sit in numbered spaces or loose, `group` keeps storages together, and `warn` lists materials to flag.
 - Every spool is a 1 kg spool: `netG` is always 1000, and what's on it is `remainG`. Adding or editing a spool asks for the filament left, out of 1000 g, and imports from Spool Reader take its weight as what's left. Any spool saved with another full weight is set to 1000 g whenever the app loads, keeping what was on it (`kiloSpools`).
@@ -46,13 +47,13 @@ A filament inventory built around QR stickers: a Windows exe and an Android app,
 - The Orca plugin (`spool_stock.py`, one Python file) keeps a status connection to each printer (MQTT on 8883, user `bblp` and the access code, subscribed to that printer's own topic, serial read from its certificate). The printer's `project_file` message gives `ams_mapping2` (`{ams_id, slot_id}` per filament, `ams_id` 255 for the external spool). As soon as the job is sent (and again once printing is under way, if that fails) it reads the job's `.3mf` from the printer over implicit FTPS on 990 and takes `used_g` per filament from `slice_info.config`. The same trays-to-spool rules as `trayToSpool` find the spools. A finished print is written in one Firestore commit: each spool's `remainG` and `prints`, checked against the spool's last update, plus `jobs/<serial>-<ms>`, which must not exist yet, so nothing is taken off twice. A failed (`gcode_state` FAILED) or cancelled (`print_error` 50348044) print waits in the tab with the printer's `mc_percent`. The app's Undo puts the grams back and removes the matching print entry.
 - Orca only asks permission for connections started on its main thread, so the plugin starts one to each printer, camera and Google host from the tab. It never waits for an answer (a non-blocking connect), because Orca checks as a connection starts, and a switched off printer would otherwise freeze Orca. The real connections run on background threads, connecting in 0.25 s slices that check for a stop, so closing Orca is never held up. A printer that doesn't answer is retried every 3 s, doubling to once a minute, with one log line per kind of failure. A connected printer that sends nothing for 90 s is treated as gone.
 - The plugin signs in with a code from Setup: `SS1.` and base64 JSON of the web API key, project, user ID and the browser's refresh token. It swaps that for ID tokens and uses Firestore's REST interface. Orca's audit permissions only prompt on its main thread, so the printers and Google's hosts are reached once from the tab first. If background calls are still refused, the tab's two-second poll does the sending. Its state (`jobs.json`) survives a restart of Orca mid-print.
-- The catalogue is rebuilt from SpoolmanDB, the Open Filament Database and OrcaSlicer's filament library each time an app is built. If that fails, the committed copy is used.
+- The catalogue is rebuilt from SpoolmanDB, the Open Filament Database and OrcaSlicer's filament library by `site.yml` on every publish and once a week, and each time an app is built. If that fails, the committed copy is used.
 - The Open Filament Database (MIT) is merged in for every brand. Where a filament matches by name, its manufacturer ranges, drying, spool weight and colours fill in what SpoolmanDB has. Filaments and manufacturers SpoolmanDB lacks are added. Names are matched on their words, so CF and carbon fiber, or a missing "(NFC)", still match. That gives about 195 manufacturers and 2,200 filaments. `catalogue-extra.json` is applied last, so hand checked values win.
 - Logos are found once and stored per manufacturer in your account: Simple Icons for exact vector matches, Wikimedia Commons as choices, or your own upload. All are turned solid black on transparent. No API keys.
 - Spool rings are sized like a real 1 kg roll: the filament left is the area between the core and the outside, so a ring shrinks slowly at first and quickly near the core. Anything over 1 kg draws as full.
 - Stickers are black except for the colour box: solid, triangles for split colours, or a left to right blend for gradients.
 - Wide labels use `wideSpoolOps` and `wideLocOps`. Density comes from the catalogue line, the empty spool weight from the spool, then its brand, then the catalogue. The PDF's built-in font has no ³, so it's drawn as a small raised 3. `test/sheet_check.js` checks a printed sheet: each QR code scans inside its own label, nothing lands in the gaps, and where the codes sit and how big they are. It reads the codes with the app's own jsQR in overlapping windows, since jsQR finds one code at a time and gets confused by codes that touch.
-- The Firebase key isn't in the repo or its history. It's kept in `private/firebase-api-key.txt` and added at build time, and the apps' copies (`wrappers/windows/app/`, `wrappers/android/www/`) are git-ignored. The key is restricted to Firebase services, sign-ups are off, and `firestore.rules` protects the data.
+- The Firebase key isn't in the repo or its history. It's kept in the `FIREBASE_API_KEY` secret for the website and in `private/firebase-api-key.txt` for the app builds, and the apps' copies (`wrappers/windows/app/`, `wrappers/android/www/`) are git-ignored. The key is restricted to Firebase services, sign-ups are off, and `firestore.rules` protects the data.
 
 ## Done
 
@@ -76,7 +77,7 @@ A filament inventory built around QR stickers: a Windows exe and an Android app,
 - [x] Running low list, with Copy list (no buying links)
 - [x] Stock list sorting, grams on low spools, two columns on wide screens, notes on spools, / to search
 - [x] Setup's sections fold and remember which are open. Theme choice per device
-- [x] Home screen shortcuts (Scan, Add, Log a print, Usage), now Android app shortcuts
+- [x] Home screen shortcuts (Scan, Add, Log a print, Usage), in the web manifest and as Android app shortcuts
 - [x] Orca plugin 1.4.0: updates itself from the tab, and opens a spool in the app from its Stock view
 - [x] Wide stickers (99.1 x 38.1 mm, 14 per sheet, or any label at least 2.2 times as wide as it's tall): the QR code the full height of the label on the far right, the spool code top right of the text, the finish beside the colour, and diameter, density and empty spool weight beside the print settings. Smaller labels keep their layout.
 - [x] Cameras fill the tab (1.3.2): the tiles pick the column count that gives the biggest picture without scrolling, and Add a camera folds away
@@ -99,13 +100,13 @@ A filament inventory built around QR stickers: a Windows exe and an Android app,
 - [x] The tests run on Windows too: paths with spaces, `python` instead of `python3`, ruff through Python, CRLF line endings, and a clear message when ffmpeg, OpenSSL or Poppler is missing (setup in SETUP.md)
 - [x] First real Windows run (20 Nov 2026), all six suites passing: the sticker sheet check moved from OpenCV (blocked by Smart App Control) to jsQR, the Python suites find OpenSSL in its install folder, and two timing waits allow for Windows taking 2 s to refuse a local connection and longer to start ffmpeg
 - [x] Standalone Windows exe (7 Dec 2026): it carries its own copy of the app, fonts and catalogue, built on the PC with `npm run exe`
-- [x] Ready to run without a website or GitHub (8 Dec 2026): the Android app carries its own copy too (`npm run apk`), new stickers hold `spoolstock://` links that both apps open, old stickers still scan in the apps, and plugin 1.5.0 updates from the exe and opens spools in it
+- [x] Android app that carries its own copy (`npm run apk`, 8 Dec 2026), `spoolstock://` links that the exe and the Android app open, and plugin 1.5.0, which updates from the exe and opens spools in it. The website stays, as the phone is an iPhone, and stickers keep holding its address
 - [x] Kept low-key on GitHub (20 Nov 2026): no top-level README or its screenshots, CLAUDE.md kept locally only, and no personal names or setup in the docs or tests (test printers are Alpha and Bravo). The history was rewritten to match.
 
 ## Check on first use
 
-- [ ] GitHub repo made private, which takes the old website down, once the APK is on the phone and Orca's plugin is on 1.5.0
-- [ ] First `npm run apk`, and the APK installed on the phone: sign in, camera scanning, an old sticker and a new `spoolstock://` sticker read with the phone's own camera, the home screen shortcuts
+- [ ] Decide where the website lives: GitHub Pages as now, or Firebase Hosting so the GitHub repo can be private
+- [ ] The Android app on an Android phone, if one is ever used: sign in, camera scanning, stickers read with the phone's own camera, the home screen shortcuts
 - [ ] Standalone exe on the PC: sign in, scan with the webcam, save a sticker PDF, Copy list, Send to Orca, and the build date at the foot of Setup
 - [ ] Older account's slots folded into one storage on the real data
 - [x] Run the Orca probe plugin through a print on each printer, and send the log
@@ -116,7 +117,6 @@ A filament inventory built around QR stickers: a Windows exe and an Android app,
 - [ ] Bambu Lab Support for PLA/PETG in the Spool Stock group, after the catalogue fix
 - [ ] Stock view on the real Orca
 - [ ] Plugin 1.5.0 on the real Orca: updating from the exe when the next version is built (`update.installed` or `update.failed` in the log), and clicking a spool opening it in the exe
-- [ ] A new `spoolstock://` sticker opening the exe on the PC
 - [ ] Plugin 1.3.1: open Orca with both printers off (no freeze, tab says they may be switched off), then switch them on (they connect without pressing Connect)
 - [x] Plugin Cameras with Tapo cameras on a real Orca (confirmed 20 Nov 2026)
 - [ ] Log a print with a real Orca export from each printer

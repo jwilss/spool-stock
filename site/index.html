@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Spool Stock</title>
 <meta name="theme-color" content="#FFC800">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1441,10 +1442,10 @@ input[type="color"] {
      listener near the end handles both.
    - Writes go straight to Firestore, as col("spools").doc(id).update(...). They land in the local copy at
      once, so the app keeps working with no signal and syncs later.
-   - There's no website. The Windows exe (IS_DESKTOP, it adds window.spoolStockDesktop) and the Android app
-     (IS_APP) each carry their own copy of this folder, made by tools/bundle.mjs.
-   - Stickers hold spoolstock://s0012 or spoolstock://loc-top-shelf. Both apps open those links, and
-     parseCode() also reads older stickers, which hold a web address ending in #s0012.
+   - It runs as the website (for the phone), in the Windows exe (IS_DESKTOP, it adds window.spoolStockDesktop)
+     and in the Android app (IS_APP). The two apps carry their own copy of this folder, made by tools/bundle.mjs.
+   - Stickers hold the website's address plus #s0012 or #loc-top-shelf, so the phone's own camera opens them.
+     parseCode() also reads spoolstock://s0012, the link the exe and the Android app open.
 
    Order of this file
      Reference data, helpers, state, storages and spools, the catalogue and print settings, stickers,
@@ -1460,8 +1461,8 @@ input[type="color"] {
 const CFG = window.SPOOL_CONFIG || {};
 const IS_APP = /SpoolStockApp/.test(navigator.userAgent);
 const IS_DESKTOP = !!window.spoolStockDesktop;
-/* What new sticker QR codes hold in front of the code. Both apps open these links. */
-const LINK = "spoolstock://";
+/* The website's address. Sticker QR codes start with it, so the phone's own camera opens them. */
+const PAGE_URL = CFG.siteUrl || location.origin + location.pathname;
 
 /* Light or dark, chosen in Setup and kept on this device. With no choice made, the page follows the device. */
 function applyTheme() {
@@ -2044,10 +2045,10 @@ const srcText = i =>
 
 /* ==========================================================================================================
    QR codes
-   A sticker's code is spoolstock://s0012 or spoolstock://loc-top-shelf. The phone's own camera hands it to the
-   Android app, and the PC hands it to the Windows exe. Older stickers hold a web address ending in #s0012.
+   A sticker's code is the website's address plus #s0012 or #loc-top-shelf, so the phone's own camera opens it.
+   The apps' scanners read the code at the end, whatever the address.
    ========================================================================================================== */
-const qrUrl = code => LINK + code;
+const qrUrl = code => PAGE_URL + "#" + code;
 const qrCache = new Map();
 /* A QR code as rows of true and false, worked out once per text. */
 function qrMatrix(text) {
@@ -6596,6 +6597,8 @@ document.addEventListener("pointerdown", e => {
 (async () => {
   render();
   watchAppLinks();
+  // The website keeps working offline through sw.js. The apps carry their own copy, so they don't need it.
+  if ("serviceWorker" in navigator && !IS_DESKTOP && !IS_APP) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (!CFG.firebase || !window.firebase) {
     started = true;
     render();

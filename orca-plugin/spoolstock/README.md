@@ -14,7 +14,7 @@ Takes each print's filament off the right spools in Spool Stock, for Bambu print
 
 A few times a day, while the Spool Stock Windows app is open, the plugin asks it for a newer version of itself (the app serves it on this PC at `127.0.0.1:7342`). When there is one, the tab shows **Version x is ready** with an **Update** button. Nothing changes until you press it. It then replaces its own file, keeps the old one beside it as `spool_stock.py.bak`, and asks you to restart Orca. If Orca won't let it replace the file, it says so, and you can install the download from **Setup > Orca plugin** as before.
 
-Since version 1.5.0 there's no website to ask. A sign-in code copied from the Windows app carries its address, in case it had to use another port; any other code uses `127.0.0.1:7342`.
+Since version 1.5.0 it asks the Windows app rather than the website. A sign-in code copied from the Windows app carries its address, in case it had to use another port; any other code uses `127.0.0.1:7342`.
 
 ## Stock and presets
 

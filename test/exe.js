@@ -1,4 +1,4 @@
-// Checks the Windows exe's file server and spoolstock:// links, and that nothing needs a website. Run: node test/exe.js
+// Checks the Windows exe's file server and spoolstock:// links, and the website's offline worker. Run: node test/exe.js
 const {start, fileFor} = require("../wrappers/windows/serve.js");
 const fs = require("fs"),
   os = require("os"),
@@ -70,18 +70,19 @@ const get = (origin, p, method = "GET") =>
     "anything odd is ignored",
   );
 
-  // No website: nothing in the apps depends on one.
+  // The website keeps its offline worker; the apps' copies leave it out and never register it.
   const html = fs.readFileSync(path.join(__dirname, "..", "site", "index.html"), "utf8");
-  const config = fs.readFileSync(path.join(__dirname, "..", "site", "config.js"), "utf8");
   ok(
-    !/serviceWorker|github\.io/.test(html) && !/siteUrl|github/.test(config),
-    "the app has no website address or offline worker",
+    /serviceWorker" in navigator && !IS_DESKTOP && !IS_APP/.test(html),
+    "only the website registers the offline worker",
   );
   ok(/const IS_DESKTOP = !!window\.spoolStockDesktop/.test(html), "the app knows when it's inside the exe");
+  const bundle = fs.readFileSync(path.join(__dirname, "..", "tools", "bundle.mjs"), "utf8");
+  ok(/"sw\.js"/.test(bundle), "the apps' copies leave the offline worker out");
   const main = fs.readFileSync(path.join(__dirname, "..", "wrappers", "windows", "main.js"), "utf8");
   ok(
     !/github\.io/.test(main) && /setAsDefaultProtocolClient\(SCHEME/.test(main),
-    "the exe never loads a website, and opens spoolstock:// links",
+    "the exe never loads the website, and opens spoolstock:// links",
   );
   const ignore = fs.readFileSync(path.join(__dirname, "..", ".gitignore"), "utf8");
   ok(

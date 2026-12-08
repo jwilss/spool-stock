@@ -279,8 +279,9 @@ const dbOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("__fb")));
     );
     ok(r.inkOutside === 0, "nothing is printed in the gaps between labels: " + r.inkOutside + " stray marks");
     ok(
-      r.values.length > 0 && r.values.every(v => /^spoolstock:\/\/s\d{4,}$/.test(v)),
-      "new stickers hold spoolstock:// links: " + r.values.slice(0, 2).join(", "),
+      r.values.length > 0 && r.values.every(v => /^https?:\/\/[^#]+#s\d{4,}$/.test(v)),
+      "stickers hold the website's address and the spool's code, for the phone's camera: " +
+        r.values.slice(0, 2).join(", "),
     );
     const raw = fs.readFileSync(out + "/stickers-14.pdf", "latin1");
     ok(
@@ -1680,7 +1681,7 @@ const dbOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("__fb")));
   ok((await mp.$$eval(".slot", e => e.length)) === 6, "folded storages drawn with spaces");
   await m.close();
 
-  // sticker links: new spoolstock:// ones, older web addresses ending in #s0012, and typed codes
+  // sticker codes: web addresses ending in #s0012, spoolstock:// links (the exe and Android app), and typed codes
   const linkPage = await b.newPage();
   await linkPage.goto(U);
   await linkPage.waitForFunction(() => typeof parseCode === "function");
@@ -1699,13 +1700,28 @@ const dbOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("__fb")));
   ok(
     JSON.stringify(parsed) ===
       JSON.stringify(["s0012", "loc-top-shelf", "s0012", "s0012", "loc-ams-a", "s0012", null, null]),
-    "reads new spoolstock:// stickers, older web address stickers and typed codes: " + JSON.stringify(parsed),
+    "reads web address stickers, spoolstock:// links and typed codes: " + JSON.stringify(parsed),
   );
   const hashes = await linkPage.evaluate(() =>
     [linkHash("spoolstock://scan"), linkHash("spoolstock://s0012/"), linkHash("spoolstock://a b")].join(),
   );
   ok(hashes === "scan,s0012,", "spoolstock:// links open a view or a spool, and nothing odd: " + hashes);
   await linkPage.close();
+
+  // offline start with the real service worker
+  const c = await b.newContext({viewport: {width: 400, height: 820}});
+  await c.route(/config\.js/, r => r.fulfill({contentType: "text/javascript", body: "window.SPOOL_CONFIG={};"}));
+  const w = await c.newPage();
+  await w.goto(U);
+  await w.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+  await w.waitForTimeout(500);
+  await w.reload();
+  await w.waitForTimeout(400);
+  await c.setOffline(true);
+  await w.reload();
+  await w.waitForSelector(".nav");
+  ok((await w.textContent(".brand")).includes("Spool Stock"), "opens with no connection");
+  await c.close();
 
   console.log("page errors:", errs);
   ok(errs.length === 0, "no page errors");

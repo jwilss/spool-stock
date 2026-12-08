@@ -2,7 +2,7 @@
 // Used by wrappers/windows/build.mjs (npm run exe) and wrappers/android/build.mjs (npm run apk).
 //
 // Steps:
-//   1. Copy site\ into the given folder.
+//   1. Copy site\ into the given folder, without the website's offline worker.
 //   2. Put the Firebase key in its config.js, from private\firebase-api-key.txt or FIREBASE_API_KEY.
 //   3. Rebuild the filament catalogue from SpoolmanDB, the Open Filament Database and OrcaSlicer's filament
 //      library (cloned into dist\catalogue-sources), falling back to the committed copy. --quick skips this.
@@ -81,7 +81,10 @@ export async function makeBundle(dest, {quick = false, plugin = false} = {}) {
 
   step("Copying the app");
   rmSync(dest, {recursive: true, force: true});
-  cpSync(path.join(root, "site"), dest, {recursive: true, filter: src => path.basename(src) !== "spool_stock.py"});
+  cpSync(path.join(root, "site"), dest, {
+    recursive: true,
+    filter: src => !["spool_stock.py", "sw.js"].includes(path.basename(src)),
+  });
 
   const keyFile = path.join(root, "private", "firebase-api-key.txt");
   const key = (process.env.FIREBASE_API_KEY || (existsSync(keyFile) ? readFileSync(keyFile, "utf8") : "")).trim();
