@@ -2,6 +2,8 @@ node_modules/
 dist/
 # The Windows exe's copy of the site, with the Firebase key in it (npm run exe)
 /wrappers/windows/app/
+# The Android app's copy of the site, also with the key in it (npm run apk)
+/wrappers/android/www/
 wrappers/android/android/
 test/out/
 /site/spool_stock.py

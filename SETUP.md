@@ -1,15 +1,8 @@
 # Spool Stock setup
 
-Do these in order to run your own copy. Nothing here costs money.
+Do these in order to run your own copy. Nothing here costs money. There's no website: the Windows exe and the Android app each carry their own copy of the app, built on your PC.
 
-## 1. GitHub
-
-1. Create a repository, or fork this one. Make it **Public**, as free GitHub Pages needs that.
-2. Open **Settings > Pages** and set **Source** to **GitHub Actions**.
-
-Publishing the code is safe: your data, password and logos are not in it.
-
-## 2. Firebase
+## 1. Firebase
 
 1. Go to https://console.firebase.google.com and create a project. You can turn Google Analytics off.
 2. Open **Firestore Database** and press **Create database**. Choose a location near you and **production mode**.
@@ -18,29 +11,40 @@ Publishing the code is safe: your data, password and logos are not in it.
 5. Open **Project settings** (the gear), scroll to **Your apps**, press the web icon `</>`, name it and register it. Don't tick Firebase Hosting.
 6. Copy the `firebaseConfig` object.
 
-## 3. Your settings
+## 2. Your settings
 
 Fill in `site/config.js`:
 
 | Setting | What goes in it |
 |---|---|
-| `siteUrl` | Your GitHub Pages address. Sticker QR codes use this, so set it before printing. |
-| `repo` | Your repo, as `owner/name`. Setup links to its releases. |
 | `readerUrl` | Your copy of Spool Reader, or leave it out. |
 | `firebase` | The object you copied, leaving `apiKey` as `__FIREBASE_API_KEY__`. |
 
-The Android app opens your site, so put the same address in `wrappers/android/capacitor.config.json`.
+Put the `apiKey` value in `private\firebase-api-key.txt`. The builds add it to their copy of the app, and `private\` is git-ignored, so it's never committed.
 
-Then in the GitHub repo open **Settings > Secrets and variables > Actions**, press **New repository secret**, call it `FIREBASE_API_KEY` and paste in the `apiKey` value. It's added to `config.js` each time the site publishes.
+## 3. Build the apps
 
-Push to `main` and the site publishes itself.
+You need Node.js and Git. Then, from the project folder, `npm install` once.
+
+**Windows**
+
+1. Run `npm run exe`. The first run downloads Electron and the catalogue sources, so it takes a few minutes.
+2. Run `dist\Spool Stock.exe`. It isn't code signed, so if SmartScreen appears, choose **More info > Run anyway**.
+
+**Android**
+
+1. Install Java and the Android SDK once (see [Android build tools](#android-build-tools) below).
+2. Run `npm run apk`.
+3. Copy `dist\Spool Stock.apk` to your phone (a USB cable, or Google Drive), open it, and allow installing from that app when asked. Allow the camera the first time you scan.
+
+After changing the app, run both again to update them (close the exe first). Add ` -- --quick` to skip refreshing the catalogue. A new APK installs over the old one as long as `private\android\debug.keystore` stays the same, so keep that file.
 
 ## 4. First sign in
 
-1. Open your site, enter your email and a password, then press **Create account**.
+1. Open either app, enter your email and a password, then press **Create account**.
 2. Back in Firebase, go to **Authentication > Settings > User actions** and untick **Enable create (sign-up)**, so nobody else can make an account.
 
-Keep the password somewhere safe. You'll use it once on each device.
+Keep the password in a password manager. You'll use it once in each app.
 
 ## 5. Set up your storage
 
@@ -52,25 +56,6 @@ Accounts start with no storages, so add what you own under **Setup > Add storage
 4. Use **How many like this** if you have several of the same.
 
 Each storage gets one sticker, which goes in the queue on the Stickers page. To start again, use **Remove all storages** in Setup. Your spools stay in stock.
-
-## 6. Apps
-
-**Android**
-
-1. In the GitHub repo open **Actions > Build apps > Run workflow**.
-2. When it finishes, open **Releases** and download `SpoolStock.apk` on your phone. Allow installing from your browser when asked, and the camera the first time you scan.
-
-The Android app opens the website inside it, so site updates reach it without reinstalling.
-
-**Windows**
-
-The exe carries its own copy of the app, so it works without the website. Build it on your PC:
-
-1. Put the Firebase web API key in `privateirebase-api-key.txt` (Firebase console > Project settings > General).
-2. Run `npm run exe`. The first run downloads Electron and the catalogue sources, so it takes a few minutes.
-3. Run `dist\Spool Stock.exe`. It isn't code signed, so if SmartScreen appears, choose **More info > Run anyway**.
-
-Run `npm run exe` again after changing the app to update it (close the exe first). `npm run exe -- --quick` skips refreshing the catalogue.
 
 ## Orca plugin (Bambu printers)
 
@@ -99,7 +84,33 @@ Every logo is turned solid black on transparent. No API keys are needed.
 
 ## Printing stickers
 
-Print from a PC or a browser, at 100% or Actual size. Do a test on plain paper first using the outlines option.
+Print from the Windows app, at 100% or Actual size. Do a test on plain paper first using the outlines option.
+
+Stickers hold `spoolstock://s0012` links. Scan them in either app, or with the phone's own camera, which hands them to the Android app. On the PC, the exe opens them. Older stickers, from when there was a website, still scan in either app.
+
+Spools are slippery plastic and go in warm dryers, so paper labels peel. Polyester labels with a strong permanent glue hold, such as Avery L7063-20 (99.1 x 38.1 mm, 14 per sheet, laser printers only). Wipe the spool with isopropyl alcohol first, press the label down firmly on a flat part of the side, and leave it a day before it goes in a dryer.
+
+## Android build tools
+
+Only needed for `npm run apk`. In PowerShell:
+
+```powershell
+winget install Microsoft.OpenJDK.17
+```
+
+Then the Android SDK's command-line tools, without Android Studio:
+
+1. Download **Command line tools only** for Windows from https://developer.android.com/studio#command-line-tools-only.
+2. Unzip it so that `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest\bin\sdkmanager.bat` exists (the zip has a `cmdline-tools` folder: rename it to `latest` inside a new `cmdline-tools` folder).
+3. In a new PowerShell window:
+
+```powershell
+$sdk = "$env:LOCALAPPDATA\Android\Sdk\cmdline-tools\latest\bin\sdkmanager.bat"
+& $sdk --licenses
+& $sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+```
+
+`npm run apk` finds Java and the SDK in those places, or in `JAVA_HOME` and `ANDROID_HOME` if you set them.
 
 ## Running the tests on Windows
 

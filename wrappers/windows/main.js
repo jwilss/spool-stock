@@ -1,21 +1,32 @@
-// Spool Stock for Windows: the whole app in one exe, working without the website.
+// Spool Stock for Windows: the whole app in one exe, with no website behind it.
 //
 // How it fits together:
-//   - app/      the app's own copy of the site, fonts and catalogue, made by build.mjs (npm run exe).
-//   - serve.js  serves app/ to the window on 127.0.0.1, so it runs like the site in a browser.
+//   - app/      the exe's own copy of the app, fonts, catalogue and Orca plugin, made by build.mjs (npm run exe).
+//   - serve.js  serves app/ to the window on 127.0.0.1, so it runs as it would in a browser. The Orca plugin
+//               fetches its updates from there too, so they arrive while the exe is open.
+//   - spoolstock:// links (new stickers, the plugin's Stock view) open here: the exe registers itself for
+//     them, and spoolstock://s0012 opens #s0012.
 //   - preload.js gives the page one narrow extra: writing filament presets into OrcaSlicer (orca.js).
-// Only Firebase (sign-in and your data) and Google Fonts' fallback are reached over the internet.
+// Only Firebase (sign-in and your data) is reached over the internet.
 const {app, BrowserWindow, shell, session, ipcMain, dialog} = require("electron");
 const fs = require("fs");
 const path = require("path");
 const {writePresets, restoreList} = require("./orca");
 const {start} = require("./serve");
+const {SCHEME, linkIn, hashFor} = require("./links");
 
 // Sign-in and saved data are kept per address, so the port stays put. 7341 is Mesh Hound's.
 const PORT = 7342;
 const ROOT = path.join(__dirname, "app");
 let origin = "";
 let win = null;
+
+/** Shows what a spoolstock:// link points at, in the open window. */
+function openLink(link) {
+  const hash = hashFor(link);
+  if (!win || !hash) return;
+  win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`).catch(() => {});
+}
 
 /** Opens anything outside the app in the normal browser, and only web links. */
 const openOutside = url => {
@@ -47,7 +58,8 @@ function open() {
     event.preventDefault();
     openOutside(url);
   });
-  win.loadURL(origin + "/");
+  const hash = hashFor(linkIn(process.argv));
+  win.loadURL(origin + "/" + (hash ? "#" + hash : ""));
 }
 
 const fromApp = event => {
@@ -74,11 +86,17 @@ ipcMain.handle("orca-restore", event => {
 // One window only: opening the exe again brings the open one to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (event, argv) => {
     if (!win) return;
     if (win.isMinimized()) win.restore();
     win.focus();
+    openLink(linkIn(argv));
   });
+  // The portable exe unpacks itself somewhere new each time, so links are sent to the exe file itself.
+  if (app.isPackaged) {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    app.setAsDefaultProtocolClient(SCHEME, exe, []);
+  }
   app.whenReady().then(async () => {
     if (!fs.existsSync(path.join(ROOT, "index.html"))) {
       dialog.showErrorBox("Spool Stock", "This build has no copy of the app in it. Build it with npm run exe.");

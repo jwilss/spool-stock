@@ -4,7 +4,7 @@
 //   npm run format:check   list files that would change, and exit 1 if there are any
 //
 // What it covers:
-//   - JavaScript files (the tests, tools, the Windows wrapper, the service worker): Prettier.
+//   - JavaScript files (the tests, tools, the Windows wrapper, the Android build): Prettier.
 //   - The <script> and <style> blocks inside the app and Spool Reader. The HTML around them is left alone,
 //     as is everything inside template strings, because whitespace there ends up on the page.
 //   - The tab pages kept inside the Orca plugins (the PAGE = r"""...""" string in each Python file).
@@ -22,7 +22,7 @@ const check = process.argv.includes("--check");
 const options = await prettier.resolveConfig(path.join(root, "package.json"));
 
 const JS_FOLDERS = ["test", "tools", "wrappers/windows"];
-const JS_FILES = ["site/config.js", "site/sw.js"];
+const JS_FILES = ["site/config.js", "wrappers/android/build.mjs"];
 const HTML_FILES = ["site/index.html", "reader/spool-reader.html"];
 const PLUGIN_FILES = ["orca-plugin/spoolstock/spool_stock.py", "orca-plugin/probe/spoolstock_probe.py"];
 const PYTHON = ["orca-plugin", "test"];

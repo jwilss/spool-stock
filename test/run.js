@@ -35,8 +35,7 @@ const ok = (c, m) => {
   console.log((c ? "PASS " : "FAIL ") + m);
   if (!c) process.exitCode = 1;
 };
-const cfg =
-  'window.SPOOL_CONFIG={siteUrl:"https://jwilss.github.io/spool-stock/",repo:"jwilss/spool-stock",readerUrl:"https://claude.ai/artifact/x",firebase:{projectId:"x"}};';
+const cfg = 'window.SPOOL_CONFIG={readerUrl:"https://claude.ai/artifact/x",firebase:{projectId:"x"}};';
 const stubs = async ctx => {
   await ctx.addInitScript({path: __dirname + "/mock-firebase.js"});
   // Setup's sections start folded. The tests work with them all open, apart from the test of folding itself.
@@ -279,6 +278,10 @@ const dbOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("__fb")));
       `99.1 x 38.1 mm sheet: ${r.codes} QR codes scan, each inside its own label (${r.inside} inside), on one A4 page`,
     );
     ok(r.inkOutside === 0, "nothing is printed in the gaps between labels: " + r.inkOutside + " stray marks");
+    ok(
+      r.values.length > 0 && r.values.every(v => /^spoolstock:\/\/s\d{4,}$/.test(v)),
+      "new stickers hold spoolstock:// links: " + r.values.slice(0, 2).join(", "),
+    );
     const raw = fs.readFileSync(out + "/stickers-14.pdf", "latin1");
     ok(
       /\/PrintScaling\s*\/None/.test(raw) && /Actual size/.test(await p.textContent("#main")),
@@ -1677,20 +1680,32 @@ const dbOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("__fb")));
   ok((await mp.$$eval(".slot", e => e.length)) === 6, "folded storages drawn with spaces");
   await m.close();
 
-  // offline start with the real service worker
-  const c = await b.newContext({viewport: {width: 400, height: 820}});
-  await c.route(/config\.js/, r => r.fulfill({contentType: "text/javascript", body: "window.SPOOL_CONFIG={};"}));
-  const w = await c.newPage();
-  await w.goto(U);
-  await w.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
-  await w.waitForTimeout(500);
-  await w.reload();
-  await w.waitForTimeout(400);
-  await c.setOffline(true);
-  await w.reload();
-  await w.waitForSelector(".nav");
-  ok((await w.textContent(".brand")).includes("Spool Stock"), "opens with no connection");
-  await c.close();
+  // sticker links: new spoolstock:// ones, older web addresses ending in #s0012, and typed codes
+  const linkPage = await b.newPage();
+  await linkPage.goto(U);
+  await linkPage.waitForFunction(() => typeof parseCode === "function");
+  const parsed = await linkPage.evaluate(() =>
+    [
+      "spoolstock://s0012",
+      "spoolstock://loc-top-shelf",
+      "SPOOLSTOCK://S0012/",
+      "https://jwilss.github.io/spool-stock/#s0012",
+      "https://example.org/#loc-ams-a",
+      "s0012",
+      "spoolstock://../evil",
+      "https://example.org/s0012",
+    ].map(parseCode),
+  );
+  ok(
+    JSON.stringify(parsed) ===
+      JSON.stringify(["s0012", "loc-top-shelf", "s0012", "s0012", "loc-ams-a", "s0012", null, null]),
+    "reads new spoolstock:// stickers, older web address stickers and typed codes: " + JSON.stringify(parsed),
+  );
+  const hashes = await linkPage.evaluate(() =>
+    [linkHash("spoolstock://scan"), linkHash("spoolstock://s0012/"), linkHash("spoolstock://a b")].join(),
+  );
+  ok(hashes === "scan,s0012,", "spoolstock:// links open a view or a spool, and nothing odd: " + hashes);
+  await linkPage.close();
 
   console.log("page errors:", errs);
   ok(errs.length === 0, "no page errors");

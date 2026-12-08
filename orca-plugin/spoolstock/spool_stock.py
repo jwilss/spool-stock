@@ -34,7 +34,7 @@ How this file is laid out (Orca needs a plugin to be one file, so everything is 
     the job file          grams per filament, read from the .3mf on the printer
     printers              Link: one status connection per printer, and the job it's printing
     taking it off         booking a print's grams against its spools
-    the site              opening spools in the app, and updating this plugin
+    the app               opening spools in Spool Stock, and updating this plugin from the Windows app
     permission            how Orca is asked to allow each connection, without ever waiting on it
     stock, presets,       what the tab's Stock, Presets and Cameras views are built from
     cameras
@@ -71,7 +71,7 @@ from pathlib import Path
 import orca
 
 NAME = "Spool Stock"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 MQTT_PORT, FTP_PORT = 8883, 990
 RETRY_MAX = 60  # seconds between tries at most, for a printer or camera that's switched off
 PUSHALL = '{"pushing": {"sequence_id": "0", "command": "pushall"}}'
@@ -1231,23 +1231,27 @@ def worker():
             pass
 
 
-# ---------- the Spool Stock site: opening spools there, and this plugin's own updates ----------
+# ---------- the Spool Stock app: opening spools there, and this plugin's own updates ----------
 #
-# The site that hands out the sign-in code also serves the newest spool_stock.py. The plugin looks there a few
-# times a day and, when a newer version is waiting, offers an Update button in the tab. Nothing is replaced
-# until that button is pressed. The new file must be this plugin, newer, and valid Python before it's written
-# over this one, and the old file is kept beside it as spool_stock.py.bak. Orca loads it on its next start.
+# There's no website. The Windows app serves its own copy of Spool Stock on this PC, at 127.0.0.1:7342, and the
+# newest spool_stock.py with it. While it's open, the plugin looks there a few times a day and, when a newer
+# version is waiting, offers an Update button in the tab. Nothing is replaced until that button is pressed. The
+# new file must be this plugin, newer, and valid Python before it's written over this one, and the old file is
+# kept beside it as spool_stock.py.bak. Orca loads it on its next start.
+# A spool card opens spoolstock://s0012, which Windows hands to the Windows app.
 
-DEFAULT_SITE = "https://jwilss.github.io/spool-stock/"
+APP_URL = "http://127.0.0.1:7342/"
 SELF = Path(__file__).resolve()
 UPDATE_EVERY = 6 * 3600
 _update = {"at": 0.0, "version": "", "source": "", "done": ""}
 
 
 def site_url() -> str:
-    """The Spool Stock site this plugin belongs to: from the sign-in code, or the original site."""
-    s = str(CLOUD.acct.get("s") or DEFAULT_SITE)
-    return (s if s.endswith("/") else s + "/") if re.match(r"https?://[\w.-]+(:\d+)?/", s + "/") else DEFAULT_SITE
+    """Where the Windows app serves Spool Stock: from the sign-in code if it was made there (it moves to the next
+    port if 7342 is taken), otherwise the usual address. Older codes name the old website, which is ignored."""
+    s = str(CLOUD.acct.get("s") or "")
+    s = s if s.endswith("/") else s + "/"
+    return s if re.match(r"http://(127\.0\.0\.1|localhost):\d+/$", s) else APP_URL
 
 
 def _version_tuple(v: str) -> tuple:
@@ -1399,10 +1403,10 @@ def connect_all() -> list[str]:
                 continue
         _links[key] = Link(p)
     if CLOUD.signed_in:
-        site_host = urllib.parse.urlparse(site_url()).hostname
-        for h in (*CLOUD_HOSTS, *([site_host] if site_host and CLOUD_HOSTS else [])):
+        app = urllib.parse.urlparse(site_url())
+        for h, port in (*((h, 443) for h in CLOUD_HOSTS), *([(app.hostname, app.port or 80)] if CLOUD_HOSTS else [])):
             if h not in _allowed:
-                why = authorise(h, (443,))
+                why = authorise(h, (port,))
                 if why:
                     notes.append(f"Spool Stock: {why}")
     return notes
@@ -3898,15 +3902,15 @@ def handle(d: dict) -> dict:
     elif t == "update":
         hint = install_update()
     elif t == "open":
-        # Opens a spool's page in Spool Stock, in the default browser
+        # Opens a spool in the Windows app, through its spoolstock:// link
         code = str(d.get("id") or "")
         if re.fullmatch(r"s\d{4,}", code) and CLOUD.signed_in:
             try:
                 import webbrowser
 
-                webbrowser.open(site_url() + "#" + code)
+                webbrowser.open("spoolstock://" + code)
             except Exception as e:
-                hint = f"Couldn't open the browser: {e}"
+                hint = f"Couldn't open Spool Stock: {e}"
     elif t == "openlog":
         try:
             os.startfile(str(DATA))  # type: ignore[attr-defined]

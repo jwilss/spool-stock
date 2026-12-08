@@ -1,4 +1,4 @@
-// Checks the Windows exe's file server and that the site knows when it's inside the exe. Run: node test/exe.js
+// Checks the Windows exe's file server and spoolstock:// links, and that nothing needs a website. Run: node test/exe.js
 const {start, fileFor} = require("../wrappers/windows/serve.js");
 const fs = require("fs"),
   os = require("os"),
@@ -54,12 +54,35 @@ const get = (origin, p, method = "GET") =>
   ok(r.status === 200 && r.body === "", "answers HEAD without a body");
   server.close();
 
-  // The site side: no offline worker inside the exe, and no releases page link for it.
+  // spoolstock:// links handed to the exe
+  const {linkIn, hashFor} = require("../wrappers/windows/links.js");
+  ok(linkIn(["exe", "--flag", "spoolstock://s0012"]) === "spoolstock://s0012", "finds the link on the command line");
+  ok(linkIn(["exe"]) === undefined, "no link when the exe is opened normally");
+  ok(
+    hashFor("spoolstock://s0012") === "s0012" &&
+      hashFor("SPOOLSTOCK://S0012/") === "s0012" &&
+      hashFor("spoolstock://loc-top-shelf") === "loc-top-shelf" &&
+      hashFor("spoolstock://scan") === "scan",
+    "a link opens that spool, storage or view",
+  );
+  ok(
+    hashFor("spoolstock://../evil") === "" && hashFor("spoolstock://a b") === "" && hashFor("https://x/#s0012") === "",
+    "anything odd is ignored",
+  );
+
+  // No website: nothing in the apps depends on one.
   const html = fs.readFileSync(path.join(__dirname, "..", "site", "index.html"), "utf8");
-  ok(/serviceWorker" in navigator && !IS_DESKTOP/.test(html), "the site skips its offline worker inside the exe");
-  ok(/const IS_DESKTOP = !!window\.spoolStockDesktop/.test(html), "the site knows when it's inside the exe");
+  const config = fs.readFileSync(path.join(__dirname, "..", "site", "config.js"), "utf8");
+  ok(
+    !/serviceWorker|github\.io/.test(html) && !/siteUrl|github/.test(config),
+    "the app has no website address or offline worker",
+  );
+  ok(/const IS_DESKTOP = !!window\.spoolStockDesktop/.test(html), "the app knows when it's inside the exe");
   const main = fs.readFileSync(path.join(__dirname, "..", "wrappers", "windows", "main.js"), "utf8");
-  ok(!/github\.io/.test(main), "the exe never loads the website");
+  ok(
+    !/github\.io/.test(main) && /setAsDefaultProtocolClient\(SCHEME/.test(main),
+    "the exe never loads a website, and opens spoolstock:// links",
+  );
   const ignore = fs.readFileSync(path.join(__dirname, "..", ".gitignore"), "utf8");
   ok(
     ignore.split(/\r?\n/).includes("/wrappers/windows/app/"),

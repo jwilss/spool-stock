@@ -91,7 +91,7 @@ function findCodes(page, dpi, win, step) {
 
 // The layout is in mm: label width and height, columns and rows, the first label's left and top, and the step
 // from one label to the next across and down. Returns what test/run.js checks:
-// {pages, codes, inside, right, size, inkOutside}.
+// {pages, codes, inside, right, size, inkOutside, values} (values: what each code holds).
 function sheetCheck(pdf, {w, h, cols, rows, left, top, stepAcross, stepDown}) {
   const pages = renderPages(pdf);
   const page = pages[0];
@@ -126,6 +126,7 @@ function sheetCheck(pdf, {w, h, cols, rows, left, top, stepAcross, stepDown}) {
     right: right.length,
     size,
     inkOutside: stray > 50 ? 1 : 0,
+    values: codes.map(c => c.value),
   };
 }
 

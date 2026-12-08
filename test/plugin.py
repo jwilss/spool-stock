@@ -488,7 +488,7 @@ plug = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plug)
 plug.MQTT_PORT, plug.FTP_PORT = msrv.getsockname()[1], fsrv.getsockname()[1]
 plug.TOKEN_URL, plug.FIRESTORE_URL, plug.CLOUD_HOSTS = HTTP + "/token", HTTP + "/v1", ()
-plug.DEFAULT_SITE = HTTP + "/site/"
+plug.APP_URL = HTTP + "/site/"
 plug.SELF = tmp / "installed" / "spool_stock.py"
 plug.SELF.parent.mkdir()
 plug.SELF.write_text(SITE["source"], encoding="utf-8")
@@ -1369,7 +1369,10 @@ opened = []
 webbrowser.open = lambda url, *a, **k: opened.append(url)
 plug.handle({"type": "open", "id": "s0001"})
 plug.handle({"type": "open", "id": "../evil"})
-ok(opened == [HTTP + "/site/#s0001"], "a spool card opens that spool in Spool Stock, and nothing else: " + str(opened))
+ok(
+    opened == ["spoolstock://s0001"],
+    "a spool card opens that spool in the Windows app, and nothing else: " + str(opened),
+)
 code2 = (
     "SS1."
     + base64.b64encode(
@@ -1385,7 +1388,13 @@ code2 = (
         ).encode()
     ).decode()
 )
-ok(plug.decode_code(code2)["s"] == "https://example.org/stock", "the sign-in code carries the site's address")
+ok(plug.decode_code(code2)["s"] == "https://example.org/stock", "the sign-in code carries the app's address")
+was_s = plug.CLOUD.acct.get("s")
+plug.CLOUD.acct["s"] = "https://jwilss.github.io/spool-stock/"
+ok(plug.site_url() == plug.APP_URL, "an older code naming the old website gets updates from the Windows app instead")
+plug.CLOUD.acct["s"] = "http://127.0.0.1:7343/"
+ok(plug.site_url() == "http://127.0.0.1:7343/", "a code made in the Windows app on another port is followed")
+plug.CLOUD.acct["s"] = was_s
 
 
 # ---- printers switched off for the night ----

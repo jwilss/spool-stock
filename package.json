@@ -1,12 +1,13 @@
 {
   "name": "spool-stock",
   "private": true,
-  "description": "Developer tools for Spool Stock: formatting, the test suites and building the Windows exe. The app itself needs no build step.",
+  "description": "Developer tools for Spool Stock: formatting, the test suites, and building the Windows exe and the Android app.",
   "scripts": {
     "format": "node tools/format.mjs",
     "format:check": "node tools/format.mjs --check",
     "test": "node tools/test-all.mjs",
-    "exe": "node wrappers/windows/build.mjs"
+    "exe": "node wrappers/windows/build.mjs",
+    "apk": "node wrappers/android/build.mjs"
   },
   "devDependencies": {
     "prettier": "3.6.2"

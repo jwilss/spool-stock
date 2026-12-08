@@ -12,15 +12,15 @@ Takes each print's filament off the right spools in Spool Stock, for Bambu print
 
 ## Updates
 
-A few times a day the plugin looks at the Spool Stock site for a newer version of itself. When there is one, the tab shows **Version x is ready** with an **Update** button. Nothing changes until you press it. It then replaces its own file, keeps the old one beside it as `spool_stock.py.bak`, and asks you to restart Orca. If Orca won't let it replace the file, it says so, and you can install the download from **Setup > Orca plugin** as before.
+A few times a day, while the Spool Stock Windows app is open, the plugin asks it for a newer version of itself (the app serves it on this PC at `127.0.0.1:7342`). When there is one, the tab shows **Version x is ready** with an **Update** button. Nothing changes until you press it. It then replaces its own file, keeps the old one beside it as `spool_stock.py.bak`, and asks you to restart Orca. If Orca won't let it replace the file, it says so, and you can install the download from **Setup > Orca plugin** as before.
 
-It knows which site to ask from the sign-in code. Codes copied before version 1.4.0 don't carry the address, so it uses the original site until you sign in with a fresh code.
+Since version 1.5.0 there's no website to ask. A sign-in code copied from the Windows app carries its address, in case it had to use another port; any other code uses `127.0.0.1:7342`.
 
 ## Stock and presets
 
 The tab has four views: **Prints** (the printers, prints waiting for you and recent results), **Stock**, **Presets** and **Cameras**.
 
-- Click a spool in **Stock** to open its page in Spool Stock, in your browser.
+- Click a spool in **Stock** to open it in the Spool Stock Windows app (through its `spoolstock://` link).
 - **Stock** shows every spool that isn't used up: its colour, a bar for what's left, and its storage and space. Search by code, brand, material, colour or storage, show only low spools (150 g or less, as in the app), and group by storage, material or brand. A spool a printer feeds from has that printer's name on it. It refreshes about once a minute, or press **Refresh**.
 - **Presets** adds a **Spool Stock** group to Orca's filament list, with one preset for each filament you own. Ones Orca already has a profile for build on it unchanged. The rest build on Orca's closest generic profile with the temperatures from your stickers, the same as **Setup > Orca presets** in the app. Press **Add them to Orca** once. After that the group follows your stock: Spool Stock sends the list whenever your filaments change, and the plugin picks it up within a minute or two, or straight away with **Update now**. **Remove them from Orca** takes the group out again.
 

@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Spool Stock</title>
 <meta name="theme-color" content="#FFC800">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1442,8 +1441,10 @@ input[type="color"] {
      listener near the end handles both.
    - Writes go straight to Firestore, as col("spools").doc(id).update(...). They land in the local copy at
      once, so the app keeps working with no signal and syncs later.
-   - It runs in three places: the website, the Android app (which opens the website, IS_APP), and the
-     Windows exe, which carries its own copy of this file and adds window.spoolStockDesktop (IS_DESKTOP).
+   - There's no website. The Windows exe (IS_DESKTOP, it adds window.spoolStockDesktop) and the Android app
+     (IS_APP) each carry their own copy of this folder, made by tools/bundle.mjs.
+   - Stickers hold spoolstock://s0012 or spoolstock://loc-top-shelf. Both apps open those links, and
+     parseCode() also reads older stickers, which hold a web address ending in #s0012.
 
    Order of this file
      Reference data, helpers, state, storages and spools, the catalogue and print settings, stickers,
@@ -1457,9 +1458,10 @@ input[type="color"] {
 
    ROADMAP.md has the wider picture, including the Orca plugin and Spool Reader. */
 const CFG = window.SPOOL_CONFIG || {};
-const PAGE_URL = CFG.siteUrl || location.origin + location.pathname;
 const IS_APP = /SpoolStockApp/.test(navigator.userAgent);
 const IS_DESKTOP = !!window.spoolStockDesktop;
+/* What new sticker QR codes hold in front of the code. Both apps open these links. */
+const LINK = "spoolstock://";
 
 /* Light or dark, chosen in Setup and kept on this device. With no choice made, the page follows the device. */
 function applyTheme() {
@@ -2042,9 +2044,10 @@ const srcText = i =>
 
 /* ==========================================================================================================
    QR codes
-   A sticker's code is the site address plus #s0012 or #loc-top-shelf, so any phone camera opens it.
+   A sticker's code is spoolstock://s0012 or spoolstock://loc-top-shelf. The phone's own camera hands it to the
+   Android app, and the PC hands it to the Windows exe. Older stickers hold a web address ending in #s0012.
    ========================================================================================================== */
-const qrUrl = code => PAGE_URL + "#" + code;
+const qrUrl = code => LINK + code;
 const qrCache = new Map();
 /* A QR code as rows of true and false, worked out once per text. */
 function qrMatrix(text) {
@@ -3958,9 +3961,10 @@ async function decodeQR(file) {
   }
   return null;
 }
-/* The spool or storage code at the end of a scanned link: "s0012" or "loc-top-shelf". */
+/* The spool or storage code at the end of a scanned link: "s0012" or "loc-top-shelf". Reads new stickers
+   (spoolstock://s0012), older ones (a web address ending in #s0012) and a typed code. */
 const parseCode = t => {
-  const m = /(?:#|^)\s*(s\d{4,}|loc-[a-z0-9-]+)\s*$/i.exec(String(t || "").trim());
+  const m = /(?:#|^|spoolstock:\/\/)\s*(s\d{4,}|loc-[a-z0-9-]+)\s*\/?$/i.exec(String(t || "").trim());
   return m ? m[1].toLowerCase() : null;
 };
 
@@ -4571,7 +4575,6 @@ function vSetup() {
     <p class="hint">On a keyboard, press / to search your stock from anywhere, and Esc to close a question.</p>
   </div>`,
   )}
-  ${CFG.repo && !IS_APP && !IS_DESKTOP ? fold("apps", `<div class="card"><h2>Apps</h2><p>The Android app is on the releases page.</p><div class="btns"><a class="btn" href="https://github.com/${esc(CFG.repo)}/releases/latest" target="_blank" rel="noopener">Open releases</a></div></div>`) : ""}
   ${fold("account", `<div class="card"><h2>Account</h2><p>${esc(firebase.auth().currentUser?.email || "")}</p><div class="btns"><button class="btn" data-act="signOut">Sign out</button></div></div>`)}
   ${fold("backup", `<div class="card"><h2>Backup</h2>${backup}</div>`, !!restoreJob)}
   <p class="maker">${JW_MARK}${desktopBuild()}made by jwilss</p>`;
@@ -5223,6 +5226,27 @@ function desktopBuild() {
     " · "
   );
 }
+/* The Android app: a spoolstock:// link (a sticker read by the phone's own camera, or a home screen shortcut such as
+   spoolstock://scan) opens that spool, storage or view. The exe does the same in main.js. */
+const linkHash = url => {
+  const rest = String(url || "")
+    .replace(/^spoolstock:\/\//i, "")
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/^#/, "");
+  return /^[a-z0-9-]{1,80}$/i.test(rest) ? rest.toLowerCase() : "";
+};
+function watchAppLinks() {
+  const App = window.Capacitor?.Plugins?.App;
+  if (!App) return;
+  const open = url => {
+    const hash = linkHash(url);
+    if (hash) location.hash = hash;
+  };
+  App.addListener("appUrlOpen", e => open(e.url));
+  App.getLaunchUrl?.()
+    .then(r => r && open(r.url))
+    .catch(() => {});
+}
 function orcaPlan() {
   const all = ownedFilaments().map(orcaPreset),
     own = all.filter(x => x.own),
@@ -5685,7 +5709,7 @@ const actions = {
           u: u.uid,
           e: u.email,
           t: u.refreshToken,
-          s: PAGE_URL, // where the plugin opens spools, and looks for its own updates
+          s: IS_DESKTOP ? location.origin + "/" : "", // the exe's address, where the plugin looks for its updates
         }),
       );
     if (await copyText(code)) toast("Sign-in code copied. Paste it into Orca's Spool Stock tab.");
@@ -6571,8 +6595,7 @@ document.addEventListener("pointerdown", e => {
    ========================================================================================================== */
 (async () => {
   render();
-  // The Windows exe carries its own copy, so it needs no offline worker (and has no sw.js).
-  if ("serviceWorker" in navigator && !IS_DESKTOP) navigator.serviceWorker.register("sw.js").catch(() => {});
+  watchAppLinks();
   if (!CFG.firebase || !window.firebase) {
     started = true;
     render();
